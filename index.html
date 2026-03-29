@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OCR to Obsidian</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 640px;
+      padding: 20px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.5rem;
+      margin-bottom: 24px;
+      color: #a78bfa;
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 2px dashed #a78bfa;
+      border-radius: 16px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: rgba(167, 139, 250, 0.05);
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      background: rgba(167, 139, 250, 0.15);
+      border-color: #c4b5fd;
+    }
+
+    .drop-zone-icon {
+      font-size: 3rem;
+      margin-bottom: 12px;
+    }
+
+    .drop-zone p {
+      margin-bottom: 8px;
+      color: #b0b0b0;
+    }
+
+    .drop-zone .main-text {
+      font-size: 1.1rem;
+      color: #e0e0e0;
+    }
+
+    .input-buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .input-buttons button {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid #a78bfa;
+      background: transparent;
+      color: #a78bfa;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+
+    .input-buttons button:hover {
+      background: rgba(167, 139, 250, 0.2);
+    }
+
+    input[type="file"] { display: none; }
+
+    /* Preview */
+    .preview-section {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .preview-section.visible { display: block; }
+
+    .preview-image-wrapper {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .preview-image-wrapper img {
+      max-width: 100%;
+      max-height: 200px;
+      border-radius: 8px;
+      border: 1px solid #333;
+    }
+
+    /* Loading */
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 32px;
+    }
+
+    .loading.visible { display: block; }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid #333;
+      border-top-color: #a78bfa;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading p {
+      color: #b0b0b0;
+    }
+
+    .progress-text {
+      font-size: 0.85rem;
+      color: #888;
+      margin-top: 8px;
+    }
+
+    /* Result */
+    .result-section {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .result-section.visible { display: block; }
+
+    .result-label {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .result-label::before,
+    .result-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #333;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 200px;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid #333;
+      background: #16213e;
+      color: #e0e0e0;
+      font-size: 1rem;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #a78bfa;
+    }
+
+    /* Action Buttons */
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+
+    .btn-copy {
+      background: #a78bfa;
+      color: #1a1a2e;
+    }
+
+    .btn-copy:hover {
+      background: #c4b5fd;
+    }
+
+    .btn-copy.copied {
+      background: #4ade80;
+    }
+
+    .btn-obsidian {
+      background: transparent;
+      border: 2px solid #7c3aed;
+      color: #a78bfa;
+    }
+
+    .btn-obsidian:hover {
+      background: rgba(167, 139, 250, 0.15);
+    }
+
+    .btn-reset {
+      display: block;
+      margin-top: 12px;
+      padding: 10px;
+      background: transparent;
+      border: none;
+      color: #888;
+      cursor: pointer;
+      font-size: 0.9rem;
+      text-align: center;
+      width: 100%;
+    }
+
+    .btn-reset:hover {
+      color: #a78bfa;
+    }
+
+    /* Obsidian Settings Panel */
+    .obsidian-panel {
+      display: none;
+      margin-top: 16px;
+      padding: 20px;
+      border-radius: 12px;
+      background: #16213e;
+      border: 1px solid #333;
+    }
+
+    .obsidian-panel.visible { display: block; }
+
+    .obsidian-panel h3 {
+      font-size: 1rem;
+      color: #a78bfa;
+      margin-bottom: 16px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 4px;
+    }
+
+    .form-group input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      font-size: 0.95rem;
+    }
+
+    .form-group input[type="text"]:focus {
+      outline: none;
+      border-color: #a78bfa;
+    }
+
+    .remember-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      color: #b0b0b0;
+    }
+
+    .remember-row input[type="checkbox"] {
+      accent-color: #a78bfa;
+    }
+
+    .btn-open-obsidian {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      background: #7c3aed;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-open-obsidian:hover {
+      background: #6d28d9;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: #4ade80;
+      color: #1a1a2e;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-weight: 600;
+      transition: transform 0.3s;
+      z-index: 100;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>OCR to Obsidian</h1>
+
+    <!-- STEP 1: Image Input -->
+    <div class="drop-zone" id="dropZone">
+      <div class="drop-zone-icon">&#128444;</div>
+      <p class="main-text">画像をドロップ / ペースト</p>
+      <p>またはタップして選択</p>
+      <div class="input-buttons">
+        <button type="button" id="btnSelectFile">ファイルを選択</button>
+        <button type="button" id="btnCamera">カメラで撮影</button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*">
+    <input type="file" id="cameraInput" accept="image/*" capture="environment">
+
+    <!-- Loading -->
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <p>テキストを読み取り中...</p>
+      <p class="progress-text" id="progressText"></p>
+    </div>
+
+    <!-- STEP 2: Preview + Result -->
+    <div class="preview-section" id="previewSection">
+      <div class="preview-image-wrapper">
+        <img id="previewImage" src="" alt="preview">
+      </div>
+    </div>
+
+    <div class="result-section" id="resultSection">
+      <div class="result-label">抽出テキスト</div>
+      <textarea id="resultText" placeholder="OCR結果がここに表示されます"></textarea>
+
+      <div class="actions">
+        <button class="btn btn-copy" id="btnCopy">コピー</button>
+        <button class="btn btn-obsidian" id="btnObsidian">Obsidianに保存</button>
+      </div>
+
+      <!-- STEP 3: Obsidian Settings (hidden by default) -->
+      <div class="obsidian-panel" id="obsidianPanel">
+        <h3>Obsidian 保存設定</h3>
+        <div class="form-group">
+          <label>Vault名（保管庫名）</label>
+          <input type="text" id="vaultName" placeholder="例: my new">
+        </div>
+        <div class="form-group">
+          <label>保存先フォルダ</label>
+          <input type="text" id="folderName" placeholder="例: Inbox">
+        </div>
+        <div class="form-group">
+          <label>ファイル名</label>
+          <input type="text" id="fileName" placeholder="自動生成されます">
+        </div>
+        <div class="remember-row">
+          <input type="checkbox" id="rememberSettings">
+          <label for="rememberSettings">次回以降この設定を記憶する</label>
+        </div>
+        <button class="btn-open-obsidian" id="btnOpenObsidian">Obsidianで開く</button>
+      </div>
+
+      <button class="btn-reset" id="btnReset">&#8592; 別の画像を読み取る</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+
+    // Elements
+    const dropZone = $('dropZone');
+    const fileInput = $('fileInput');
+    const cameraInput = $('cameraInput');
+    const loading = $('loading');
+    const progressText = $('progressText');
+    const previewSection = $('previewSection');
+    const previewImage = $('previewImage');
+    const resultSection = $('resultSection');
+    const resultText = $('resultText');
+    const obsidianPanel = $('obsidianPanel');
+    const toast = $('toast');
+
+    // --- Image Input ---
+
+    // File select button
+    $('btnSelectFile').addEventListener('click', e => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    // Camera button
+    $('btnCamera').addEventListener('click', e => {
+      e.stopPropagation();
+      cameraInput.click();
+    });
+
+    // Click on drop zone
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    // File inputs
+    fileInput.addEventListener('change', e => {
+      if (e.target.files[0]) processImage(e.target.files[0]);
+    });
+    cameraInput.addEventListener('change', e => {
+      if (e.target.files[0]) processImage(e.target.files[0]);
+    });
+
+    // Drag & Drop
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) processImage(file);
+    });
+
+    // Paste
+    document.addEventListener('paste', e => {
+      const items = e.clipboardData.items;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          processImage(item.getAsFile());
+          break;
+        }
+      }
+    });
+
+    // --- Image Preprocessing (improves OCR accuracy) ---
+
+    function preprocessImage(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+
+          // Scale up small images for better recognition
+          let scale = 1;
+          if (img.width < 1500) scale = Math.ceil(1500 / img.width);
+          if (scale > 3) scale = 3;
+
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+
+          // Use high-quality scaling
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          // No color manipulation - keep original colors for clean screenshots
+          // Tesseract handles clean images better without preprocessing
+          canvas.toBlob(resolve, 'image/png');
+
+          URL.revokeObjectURL(img.src);
+        };
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    // --- Post-processing: remove unwanted spaces in Japanese text ---
+
+    function cleanupJapaneseText(text) {
+      let result = text;
+
+      // Replace full-width spaces
+      result = result.replace(/\u3000/g, ' ');
+
+      // Process line by line for smarter space removal
+      result = result.split('\n').map(line => {
+        // Count Japanese characters in this line
+        const jpChars = (line.match(/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\u3400-\u4DBF\uFF00-\uFFEF]/g) || []).length;
+        const totalChars = line.replace(/\s/g, '').length;
+
+        if (totalChars === 0) return line;
+
+        // If line is more than 30% Japanese, aggressively remove spaces
+        if (jpChars / totalChars > 0.3) {
+          // Remove ALL single spaces in predominantly Japanese lines
+          // But keep spaces between consecutive ASCII words (e.g., "Hello World")
+          let cleaned = '';
+          let i = 0;
+          while (i < line.length) {
+            if (line[i] === ' ' || line[i] === '\t') {
+              // Look at characters before and after the space
+              const before = i > 0 ? line[i - 1] : '';
+              const after = i < line.length - 1 ? line[i + 1] : '';
+              const beforeIsAsciiWord = /[a-zA-Z0-9.,;:!?'")]/.test(before);
+              const afterIsAsciiWord = /[a-zA-Z0-9.,;:!?'"(]/.test(after);
+
+              // Only keep space if BOTH sides are ASCII (English word boundary)
+              if (beforeIsAsciiWord && afterIsAsciiWord) {
+                cleaned += line[i];
+              }
+              // Otherwise, remove the space (Japanese context)
+            } else {
+              cleaned += line[i];
+            }
+            i++;
+          }
+          return cleaned;
+        }
+
+        return line;
+      }).join('\n');
+
+      // Clean up multiple blank lines
+      result = result.replace(/\n{3,}/g, '\n\n');
+
+      // Remove trailing spaces on each line
+      result = result.replace(/[ \t]+$/gm, '');
+
+      return result;
+    }
+
+    // --- OCR Processing ---
+
+    async function processImage(file) {
+      // Show preview (original image)
+      const url = URL.createObjectURL(file);
+      previewImage.src = url;
+      previewSection.classList.add('visible');
+
+      // Show loading, hide others
+      dropZone.style.display = 'none';
+      loading.classList.add('visible');
+      resultSection.classList.remove('visible');
+      obsidianPanel.classList.remove('visible');
+      progressText.textContent = '画像を前処理中...';
+
+      try {
+        // Preprocess image for better OCR
+        const processedBlob = await preprocessImage(file);
+
+        progressText.textContent = '読み取り開始...';
+
+        const result = await Tesseract.recognize(processedBlob, 'jpn+eng', {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round(m.progress * 100);
+              progressText.textContent = '読み取り中... ' + pct + '%';
+            } else if (m.status === 'loading language traineddata') {
+              progressText.textContent = '言語データを読み込み中...';
+            }
+          }
+        });
+
+        resultText.value = cleanupJapaneseText(result.data.text.trim());
+        loading.classList.remove('visible');
+        resultSection.classList.add('visible');
+
+        // Auto-generate filename
+        const now = new Date();
+        const dateStr = now.getFullYear() + '-'
+          + String(now.getMonth() + 1).padStart(2, '0') + '-'
+          + String(now.getDate()).padStart(2, '0') + '_'
+          + String(now.getHours()).padStart(2, '0')
+          + String(now.getMinutes()).padStart(2, '0');
+        $('fileName').value = dateStr + '_OCR';
+
+      } catch (err) {
+        loading.classList.remove('visible');
+        dropZone.style.display = '';
+        showToast('OCR処理に失敗しました');
+        console.error(err);
+      }
+    }
+
+    // --- Copy ---
+
+    $('btnCopy').addEventListener('click', async () => {
+      const text = resultText.value;
+      const btn = $('btnCopy');
+
+      let success = false;
+
+      // Method 1: Clipboard API
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          success = true;
+        } catch (e) {
+          console.warn('Clipboard API failed:', e);
+        }
+      }
+
+      // Method 2: execCommand fallback
+      if (!success) {
+        try {
+          // Create a temporary textarea to avoid selection issues
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.style.position = 'fixed';
+          temp.style.left = '-9999px';
+          document.body.appendChild(temp);
+          temp.select();
+          temp.setSelectionRange(0, text.length);
+          document.execCommand('copy');
+          document.body.removeChild(temp);
+          success = true;
+        } catch (e) {
+          console.warn('execCommand failed:', e);
+        }
+      }
+
+      if (success) {
+        btn.textContent = 'コピーしました';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = 'コピー';
+          btn.classList.remove('copied');
+        }, 2000);
+      } else {
+        // Last resort: select all text so user can manually Ctrl+C
+        resultText.select();
+        resultText.setSelectionRange(0, text.length);
+        showToast('テキストを選択しました。Ctrl+C / Cmd+Cでコピーしてください');
+      }
+    });
+
+    // --- Obsidian ---
+
+    // Load saved settings
+    function loadSettings() {
+      const saved = localStorage.getItem('ocr-obsidian-settings');
+      if (saved) {
+        const s = JSON.parse(saved);
+        $('vaultName').value = s.vault || '';
+        $('folderName').value = s.folder || '';
+        $('rememberSettings').checked = true;
+      }
+    }
+
+    // Toggle panel
+    $('btnObsidian').addEventListener('click', () => {
+      const panel = obsidianPanel;
+      const isVisible = panel.classList.contains('visible');
+      if (isVisible) {
+        panel.classList.remove('visible');
+      } else {
+        loadSettings();
+        panel.classList.add('visible');
+      }
+    });
+
+    // Open in Obsidian
+    $('btnOpenObsidian').addEventListener('click', () => {
+      const vault = $('vaultName').value.trim();
+      const folder = $('folderName').value.trim();
+      const name = $('fileName').value.trim();
+      const content = resultText.value;
+
+      if (!vault) {
+        showToast('Vault名を入力してください');
+        return;
+      }
+      if (!name) {
+        showToast('ファイル名を入力してください');
+        return;
+      }
+
+      // Save settings if checked
+      if ($('rememberSettings').checked) {
+        localStorage.setItem('ocr-obsidian-settings', JSON.stringify({
+          vault: vault,
+          folder: folder
+        }));
+      }
+
+      // Build Obsidian URI
+      // Use encodeURIComponent manually for better compatibility
+      let uri = 'obsidian://new?vault=' + encodeURIComponent(vault);
+      if (folder) uri += '&folder=' + encodeURIComponent(folder);
+      uri += '&name=' + encodeURIComponent(name);
+      uri += '&content=' + encodeURIComponent(content);
+
+      // Check URI length (browsers typically limit to ~2MB, but Obsidian may have lower limits)
+      if (uri.length > 100000) {
+        showToast('テキストが長すぎます。短くしてから保存してください');
+        return;
+      }
+
+      // Use a hidden <a> tag to trigger URI - most reliable across browsers
+      const a = document.createElement('a');
+      a.href = uri;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      showToast('Obsidianを開いています...');
+    });
+
+    // --- Reset ---
+
+    $('btnReset').addEventListener('click', () => {
+      dropZone.style.display = '';
+      previewSection.classList.remove('visible');
+      resultSection.classList.remove('visible');
+      obsidianPanel.classList.remove('visible');
+      resultText.value = '';
+      fileInput.value = '';
+      cameraInput.value = '';
+    });
+
+    // --- Toast ---
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+  </script>
+</body>
+</html>
